@@ -12,6 +12,6 @@
     { "matches": ["https://www.youtube.com/*", "https://www.twitch.tv/*", "https://clips.twitch.tv/*"],
       "js": ["src/content/keys.js"], "run_at": "document_start" },
     { "matches": ["https://www.youtube.com/*", "https://www.twitch.tv/*", "https://clips.twitch.tv/*"],
-      "js": ["src/shared/common.js", "src/content/adapters.js", "src/content/content.js"], "run_at": "document_idle" }
+      "js": ["src/shared/common.js", "src/shared/transfer.js", "src/content/adapters.js", "src/content/content.js"], "run_at": "document_idle" }
   ]
 }

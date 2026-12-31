@@ -15,6 +15,7 @@
 .mini,.mini:hover{position:fixed;width:40px;height:40px;padding:0;display:grid;place-items:center;border-radius:50%;background:none;
   box-shadow:0 0 0 1.5px rgba(255,255,255,.7),0 2px 8px rgba(0,0,0,.45);z-index:2147483646;pointer-events:auto;cursor:pointer;touch-action:none}
 .mini svg{width:40px;height:40px} .mini:hover{filter:brightness(1.15)}
+.transfer{display:flex;justify-content:flex-end;gap:4px;margin-top:6px}
 .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:4px}
 .steps button{padding:4px 2px;font-weight:600;border:2px solid transparent;white-space:nowrap}
 .steps button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
@@ -26,7 +27,6 @@
 .tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px} .tabs button{background:none;border-radius:0;border-bottom:2px solid transparent}
 .tabs [aria-selected=true]{border-bottom-color:var(--fg)}
 .fields{display:flex;gap:4px;margin-top:6px;align-items:center} .fields input{width:100%;min-width:0;padding:4px 6px}
-.primary{background:var(--fg);color:var(--bg)} .primary:hover{background:var(--sub)}
 .msg{margin:4px 2px 0;color:var(--sub)} .lang{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
 .resize{position:absolute;right:-6px;bottom:-6px;width:18px;height:18px;min-height:0;padding:0;background:none;cursor:nwse-resize;touch-action:none;color:var(--sub)}
 .resize svg{width:14px;height:14px}
@@ -40,7 +40,7 @@
   let dragged = false;
   const pencil = V.iconButton('pencil', (e) => {
     if (dragged && e.detail) return; // ドラッグの終わりは押したことにしない(キー操作は detail が 0)
-    editing = !editing; stepMsg.textContent = ''; update();
+    transfer.close(); editing = !editing; stepMsg.textContent = ''; update();
   });
   const minimize = V.iconButton('minimize', () => {
     const box = panel.getBoundingClientRect();
@@ -84,10 +84,12 @@
   const tabs = ['video', 'all'].map((id) => el('button', { type: 'button', role: 'tab', onclick: () => V.save({ markerTab: id }) }));
   const tabBar = el('div', { className: 'tabs', role: 'tablist' }, ...tabs);
   const lists = { video: V.markerList({ onOpen: (m) => jumpHere(m) }), all: V.markerList({ onOpen: (m, newTab) => openMarker(m, newTab) }) };
-  const section = el('div', {}, tabBar, lists.video.el, lists.all.el);
+  const transfer = V.transfer(() => update());
+  const transferBar = el('div', { className: 'transfer' }, transfer.importButton, transfer.exportButton, transfer.file);
+  const section = el('div', {}, tabBar, lists.video.el, lists.all.el, transfer.noticeText, transferBar);
   const resize = V.iconButton('resize', null, 'resize');
   const bar = el('div', { className: 'bar' }, handle, pencil, minimize, close);
-  const panel = el('div', { className: 'panel theme' }, bar, steps, editor, move, add, toggle, section, resize);
+  const panel = el('div', { className: 'panel theme' }, bar, steps, editor, move, add, toggle, section, transfer.view, resize);
   const toast = el('div', { className: 'toast theme', hidden: true, role: 'status' });
   const playerButton = V.iconButton('player', () => V.save({ panelEnabled: !S.panelEnabled }), 'vodin-btn');
   shadow.append(style, panel, mini, toast);
@@ -210,9 +212,14 @@
     }
     V.text(add, V.t('addMarker'));
     disable(add, ctx.ad || ctx.video.readyState < 1, ctx.ad ? why : 'Alt+M');
+    // エクスポートの選択中は、選択の画面だけを出す
+    if (!S.markerListOpen) transfer.close();
+    transfer.render();
+    const picking = transfer.active;
     editor.hidden = !editing;
-    move.hidden = add.hidden = toggle.hidden = editing;
-    section.hidden = editing || !S.markerListOpen;
+    steps.hidden = picking;
+    move.hidden = add.hidden = toggle.hidden = editing || picking;
+    section.hidden = editing || picking || !S.markerListOpen;
     pencil.replaceChildren(V.icon(editing ? 'check' : 'pencil'));
     V.label(pencil, V.t(editing ? 'done' : 'edit'));
     V.label(handle, V.t('move'));

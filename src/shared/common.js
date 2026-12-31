@@ -19,7 +19,7 @@ const TEXT = {
     emptyAll: '保存した場面を、どのページからでも開けます', emptyPopup: 'YouTube か Twitch で保存した場面が、ここに並びます',
     noName: '名前なし', editName: '名前を編集', del: 'マーカーを削除', deleted: '削除しました', undo: '元に戻す', more: 'さらに表示',
     saveFail: '保存できませんでした', retry: '再試行', cantOpen: 'この動画は開けません', elapsed: '経過時間 {t}',
-    lang: '言語', minimize: 'パネルを最小化', close: 'パネルを閉じる', restore: 'パネルを開く(ドラッグで移動)', auto: '自動', count: '{t}件', delGroup: 'この動画のマーカー{t}件をすべて削除', deletedMany: '{t}件削除しました',
+    lang: '言語', minimize: 'パネルを最小化', close: 'パネルを閉じる', restore: 'パネルを開く(ドラッグで移動)', auto: '自動', delGroup: 'この動画のマーカー{t}件をすべて削除', deletedMany: '{t}件削除しました',
   },
   en: {
     back: 'Back {t}', fwd: 'Forward {t}', addMarker: 'Add marker', markerList: 'Markers', thisVideo: 'This video', all: 'All',
@@ -32,7 +32,7 @@ const TEXT = {
     emptyAll: 'Open saved moments from any page', emptyPopup: 'Moments you save on YouTube or Twitch appear here',
     noName: 'Untitled', editName: 'Edit name', del: 'Delete marker', deleted: 'Deleted', undo: 'Undo', more: 'Show more',
     saveFail: 'Couldn’t save', retry: 'Retry', cantOpen: 'This video can’t be opened', elapsed: 'Elapsed {t}',
-    lang: 'Language', minimize: 'Minimize panel', close: 'Close panel', restore: 'Open panel (drag to move)', auto: 'Auto', count: '{t} saved', delGroup: 'Delete all {t} markers for this video', deletedMany: 'Deleted {t}',
+    lang: 'Language', minimize: 'Minimize panel', close: 'Close panel', restore: 'Open panel (drag to move)', auto: 'Auto', delGroup: 'Delete all {t} markers for this video', deletedMany: 'Deleted {t}',
   },
 };
 V.lang = () => V.state.lang !== 'auto' ? V.state.lang
@@ -55,6 +55,7 @@ const PATHS = {
   grip: 'M5 9h14M5 15h14', pencil: 'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3', check: 'M5 12l5 5 9-10',
   left: 'M19 12H5M11 6l-6 6 6 6', right: 'M5 12h14M13 6l6 6-6 6', x: 'M6 6l12 12M18 6L6 18', trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
   play: 'M8 5l11 7-11 7z', down: 'M6 9l6 6 6-6', resize: 'M20 10L10 20M20 16l-4 4',
+  sliders: 'M4 8h9M19 8h1M4 16h1M11 16h9M16 5v6M8 13v6',
   player: 'M7 8L3 12l4 4M17 8l4 4-4 4M12 8a4 4 0 100 8 4 4 0 100-8M12 10v2h1.5',
 };
 V.icon = (name) => {
@@ -267,7 +268,7 @@ V.markerList = ({ onOpen }) => {
       const g = groups.get(entry.key);
       const open = !V.state.collapsed.includes(entry.key);
       V.text(g.title, entry.title);
-      V.text(g.info, `${entry.site === 'youtube' ? 'YouTube' : 'Twitch'}  ${V.t('count', entry.items.length)}`);
+      V.text(g.info, entry.site === 'youtube' ? 'YouTube' : 'Twitch');
       g.items = entry.items;
       V.label(g.del, V.t('delGroup', entry.items.length));
       g.head.title = entry.title;
@@ -319,4 +320,13 @@ svg{width:18px;height:18px;flex:none;vertical-align:middle}
 .rows.scroll{max-height:240px;overflow-y:auto;overscroll-behavior:contain;padding:2px}
 .empty{color:var(--sub);margin:10px 4px} .more{width:100%;margin-top:4px}
 .undo{display:flex;justify-content:space-between;align-items:center;margin-top:4px;color:var(--sub)}
+.plain{background:none} .note{margin:4px 2px;color:var(--sub)} .note:empty{display:none}
+.xhead{display:flex;align-items:center;gap:4px;margin-bottom:4px} h1{flex:1;margin:0;font-size:15px}
+.choices{max-height:240px;overflow-y:auto;overscroll-behavior:contain;margin-bottom:8px}
+.rows,.choices{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.pick{display:flex;align-items:center;gap:10px;min-height:32px;padding:2px 6px;border-radius:6px;cursor:pointer}
+.pick:hover{background:var(--fill)} .pick.item{padding-left:32px} .pick.ghead{margin-top:6px}
+input[type=checkbox]{width:16px;height:16px;min-height:0;margin:0;flex:none;accent-color:var(--accent);cursor:pointer}
+.primary{display:block;width:100%;min-height:36px;background:var(--fg);color:var(--bg)} .primary:hover{background:var(--sub)}
+.primary:disabled{opacity:.4;cursor:default}
 `;
