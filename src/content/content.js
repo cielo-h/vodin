@@ -15,6 +15,8 @@
 .mini,.mini:hover{position:fixed;width:40px;height:40px;padding:0;display:grid;place-items:center;border-radius:50%;background:none;
   box-shadow:0 0 0 1.5px rgba(255,255,255,.7),0 2px 8px rgba(0,0,0,.45);z-index:2147483646;pointer-events:auto;cursor:pointer;touch-action:none}
 .mini svg{width:40px;height:40px} .mini:hover{filter:brightness(1.15)}
+/* 一覧が長くてもパネルが画面に収まるようにする */
+.panel .rows{max-height:min(240px,30vh);overflow-y:auto;overscroll-behavior:contain;padding:2px}
 .transfer{display:flex;justify-content:flex-end;gap:4px;margin-top:6px}
 .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:4px}
 .steps button{padding:4px 2px;font-weight:600;border:2px solid transparent;white-space:nowrap}
@@ -52,8 +54,8 @@
     V.save({ panelEnabled: false });
     playerButton.focus();
   });
-  const mini = V.el('button', { type: 'button', className: 'mini', onclick: () => {
-    if (dragged) return (dragged = false);
+  const mini = V.el('button', { type: 'button', className: 'mini', onclick: (e) => {
+    if (dragged && e.detail) return (dragged = false);
     V.save({ panelMinimized: false });
     minimize.focus();
   } }, V.miniIcon());
@@ -93,6 +95,13 @@
   const toast = el('div', { className: 'toast theme', hidden: true, role: 'status' });
   const playerButton = V.iconButton('player', () => V.save({ panelEnabled: !S.panelEnabled }), 'vodin-btn');
   shadow.append(style, panel, mini, toast);
+  // マウス操作の後はボタンにフォーカスを残さない(Space や矢印キーをサイトに返す)。キー操作は detail が 0
+  const release = (e) => {
+    const active = shadow.activeElement ?? document.activeElement;
+    if (e.detail && active?.tagName === 'BUTTON' && (shadow.contains(active) || active === playerButton)) active.blur();
+  };
+  shadow.addEventListener('click', release);
+  playerButton.addEventListener('click', release);
 
   // ---- 状態 ----
   const usable = () => {
@@ -220,7 +229,11 @@
     steps.hidden = picking;
     move.hidden = add.hidden = toggle.hidden = editing || picking;
     section.hidden = editing || picking || !S.markerListOpen;
-    pencil.replaceChildren(V.icon(editing ? 'check' : 'pencil'));
+    // 差し替えは変わったときだけ(押している最中に中身が消えるとクリックが抜ける)
+    if (pencil.dataset.icon !== String(editing)) {
+      pencil.dataset.icon = String(editing);
+      pencil.replaceChildren(V.icon(editing ? 'check' : 'pencil'));
+    }
     V.label(pencil, V.t(editing ? 'done' : 'edit'));
     V.label(handle, V.t('move'));
     V.label(resize, V.t('resize'));
@@ -246,8 +259,11 @@
       lists[id].el.hidden = S.markerTab !== id;
     });
     const blocked = reason === A.reason || reason === 'ad' || reason === 'loading';
-    lists.video.render(videoMarkers(), { emptyKey: 'emptyVideo', disabled: blocked, tip: why });
-    lists.all.render(S.markers, { emptyKey: 'emptyAll', showVideo: true });
+    // 見えていない一覧は描かない(件数が多いと重くなる)
+    if (S.panelEnabled && !S.panelMinimized && !section.hidden) {
+      if (S.markerTab === 'video') lists.video.render(videoMarkers(), { emptyKey: 'emptyVideo', disabled: blocked, tip: why });
+      else lists.all.render(S.markers, { emptyKey: 'emptyAll', showVideo: true });
+    }
     V.label(playerButton, V.t(S.panelEnabled ? 'hide' : 'show'));
     playerButton.setAttribute('aria-pressed', String(S.panelEnabled));
     place();
@@ -305,6 +321,7 @@
   const finishDrag = () => {
     if (!drag) return;
     const box = drag.target.getBoundingClientRect();
+    if (!box.width) return (drag = null); // 途中で非表示になった。(0, 0) を保存しない
     const pos = { x: (box.left - (drag.target === mini ? miniOffset() : 0)) / innerWidth, y: box.top / innerHeight };
     const patch = { [posKey()]: pos };
     if (drag.type === 'resize') patch.panelScale = drag.scale;
@@ -325,6 +342,7 @@
     });
     node.addEventListener('pointermove', (e) => {
       if (!drag) return;
+      if (!e.buttons) return finishDrag(); // ボタンを離した通知が届かなかった
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       // 数ピクセルの揺れはクリックとして扱う
       if (!drag.moved && Math.hypot(dx, dy) < 4) return;
@@ -340,6 +358,7 @@
     });
     node.addEventListener('pointerup', () => (drag?.moved ? finishDrag() : (drag = null)));
     node.addEventListener('pointercancel', finishDrag);
+    node.addEventListener('lostpointercapture', () => (drag?.moved ? finishDrag() : (drag = null)));
   }
 
   // ---- キー操作 ----
@@ -379,12 +398,13 @@
   };
 
   // ---- 別ページからの移動 ----
-  let applying = false;
+  let applying = false, waiting = false, checkUntil = Date.now() + 60000;
   async function applyPending() {
     if (applying) return;
     applying = true;
     try {
       const p = await chrome.runtime.sendMessage({ type: 'pending' });
+      waiting = !!p;
       if (!p) return;
       const m = p.marker, done = () => chrome.runtime.sendMessage({ type: 'done' });
       if (m.kind === 'live' && m.site === 'twitch') {
@@ -410,24 +430,34 @@
   // ---- 監視。一定間隔なので、DOM の更新が続いても後回しにならない ----
   function tick() {
     ctx = A.context();
-    applyPending();
+    // 移動先の確認は、ページを開いた直後と、待っている移動があるときだけ
+    if (waiting || Date.now() < checkUntil) applyPending();
     const root = document.fullscreenElement ?? document.documentElement;
     // video 要素そのものが全画面のときは子を表示できない
     if (root.tagName !== 'VIDEO' && host.parentElement !== root) root.append(host);
     host.hidden = !ctx;
-    if (!ctx) { playerButton.remove(); panel.hidden = true; host.hidden = toast.hidden; return; }
+    if (!ctx) { playerButton.remove(); panel.hidden = mini.hidden = true; host.hidden = toast.hidden; return; }
     mountButton();
     update();
   }
   let url = location.href;
-  setInterval(() => {
-    if (!chrome.runtime?.id) return;
-    if (url !== location.href) { url = location.href; editing = false; }
+  const timer = setInterval(() => {
+    // 拡張機能が再読み込みされたら、動かない画面を残さず片付ける
+    if (!chrome.runtime?.id) {
+      clearInterval(timer);
+      ctx = null;
+      VODIN_HOOKS.shortcut = VODIN_HOOKS.panelKey = undefined;
+      playerButton.remove();
+      host.remove();
+      return;
+    }
+    if (url !== location.href) { url = location.href; editing = false; checkUntil = Date.now() + 60000; }
     tick();
   }, 500);
   addEventListener('resize', place);
   addEventListener('scroll', place, { passive: true });
-  document.addEventListener('fullscreenchange', tick);
-  document.addEventListener('yt-navigate-finish', tick);
+  const refresh = () => { if (chrome.runtime?.id) tick(); };
+  document.addEventListener('fullscreenchange', () => { drag = null; refresh(); });
+  document.addEventListener('yt-navigate-finish', refresh);
   tick();
 })();

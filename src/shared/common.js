@@ -112,15 +112,27 @@ const write = (area, data) => new Promise((ok) => {
     chrome.storage[area].set(data, () => ok(!chrome.runtime.lastError));
   } catch { ok(false); }
 });
-V.save = async (patch) => {
-  Object.assign(V.state, patch);
-  V.changed();
+// sync は書き込み回数に上限(毎分120回)があるので、続けて呼ばれた分はまとめて書く
+let pending = null, saveTimer = null, savedAt = 0;
+async function flush() {
+  const patch = pending;
+  pending = saveTimer = null;
+  savedAt = Date.now();
   const data = Object.fromEntries(Object.entries(patch).map(([k, v]) => ['vodin.' + k, v]));
   if (!(await write('sync', data))) V.onSaveError(() => V.save(patch));
+}
+V.save = (patch) => {
+  Object.assign(V.state, patch);
+  pending = { ...pending, ...patch };
+  V.changed();
+  if (saveTimer) return;
+  const wait = savedAt + 600 - Date.now();
+  if (wait > 0) saveTimer = setTimeout(flush, wait);
+  else flush();
 };
 // 書く直前に読み直し、別タブの変更を上書きしない
 let queue = Promise.resolve();
-V.editMarkers = (change) => (queue = queue.then(async () => {
+V.editMarkers = (change) => (queue = queue.catch(() => {}).then(async () => {
   try {
     const list = (await chrome.storage.local.get('vodin.markers'))['vodin.markers'] ?? [];
     const next = change(list);
@@ -169,6 +181,7 @@ V.load = async () => {
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'session') return;
     for (const [k, c] of Object.entries(changes)) {
+      if (area === 'sync' && pending && k.slice(6) in pending) continue; // 書き込み待ちの新しい値を戻さない
       if (k.startsWith('vodin.')) V.state[k.slice(6)] = c.newValue ?? V.DEFAULTS[k.slice(6)] ?? [];
     }
     V.changed();
@@ -313,6 +326,7 @@ V.markerList = ({ onOpen }) => {
   return {
     el: root, render,
     flash: (id) => {
+      if (!last[1].emptyKey) return; // まだ一度も描いていない
       if (!rows.has(id)) { expanded = true; render(...last); }
       // 折り畳まれていれば開いてから示す
       const group = V.group(last[0]).find((g) => g.items.some((m) => m.id === id));
