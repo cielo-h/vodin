@@ -7,13 +7,11 @@
     ja: { markers: 'マーカー', settings: '設定', back: '戻る',
       version: (v) => `バージョン ${v}`, check: '更新を確認', checking: '確認中…',
       latest: '最新版です', checkFail: '確認できませんでした。時間をおいて試してください', found: (v) => `新しい版 ${v} があります`,
-      download: 'ダウンロード', howto: 'zip を展開してフォルダの中身を入れ替えてから、再読み込みしてください',
-      reload: '拡張機能を再読み込み', reloadNote: 'YouTube と Twitch のタブも再読み込みします' },
+      download: 'ダウンロード', howto: 'zip を展開してフォルダの中身を入れ替えてから、拡張機能を再起動してください' },
     en: { markers: 'Markers', settings: 'Settings', back: 'Back',
       version: (v) => `Version ${v}`, check: 'Check for updates', checking: 'Checking…',
       latest: 'You’re up to date', checkFail: 'Couldn’t check. Try again later', found: (v) => `Version ${v} is available`,
-      download: 'Download', howto: 'Unzip it, replace the files in the VODIN folder, then reload',
-      reload: 'Reload extension', reloadNote: 'YouTube and Twitch tabs reload too' },
+      download: 'Download', howto: 'Unzip it, replace the files in the VODIN folder, then restart the extension' },
   };
   const t = (key, ...args) => {
     const value = TEXT[V.lang()][key];
@@ -22,6 +20,9 @@
   const button = (onclick, className = '') => el('button', { type: 'button', onclick, className });
 
   let view = 'list', release = null, checkState = '', howto = false;
+  // フォルダの版が動いている版と違うときは、再起動のボタンだけを出す。読めなければ通常の画面
+  const stale = await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' })
+    .then((res) => res.json()).then((m) => (m.version !== chrome.runtime.getManifest().version ? m.version : ''), () => '');
 
   // ---- 一覧 ----
   const list = V.markerList({
@@ -56,13 +57,9 @@
     el('label', { className: 'line' }, langLabel, select), el('div', { className: 'line' }, version, checkButton),
     checkText, settingsUpdateRow, settingsHowto, reloadButton, reloadNote);
 
-  // ディスク上のファイルを読み直す。VODIN が動いているタブを控えてから再起動し、background で読み直す
-  async function reload() {
-    reloadButton.disabled = howtoReload.disabled = true;
-    const tabs = await chrome.tabs.query({});
-    const ids = await Promise.all(tabs.map((tab) => chrome.tabs.sendMessage(tab.id, { type: 'ping' }).then((ok) => ok && tab.id, () => null)));
-    await chrome.storage.local.set({ 'vodin.reload': ids.filter(Boolean) });
-    chrome.runtime.reload();
+  function reload() {
+    reloadButton.disabled = howtoReload.disabled = restart.button.disabled = true;
+    chrome.runtime.sendMessage({ type: 'reload' });
   }
 
   // ---- 更新。ファイルは書き換えず、zip のダウンロードだけを行う ----
@@ -82,8 +79,9 @@
     V.changed();
   }
 
+  const restart = V.restartView(reload);
   const status = el('div', { role: 'status' });
-  const main = el('main', { className: 'theme' }, listView, transfer.view, settingsView, status);
+  const main = el('main', { className: 'theme' }, restart.el, listView, transfer.view, settingsView, status);
   document.head.append(el('style', { textContent: V.CSS + `
 main{background:var(--bg);padding:12px;min-height:160px;color-scheme:light} main.dark{color-scheme:dark}
 header,.xhead{display:flex;align-items:center;gap:4px;margin-bottom:8px}
@@ -131,11 +129,14 @@ header,.xhead{display:flex;align-items:center;gap:4px;margin-bottom:8px}
       V.text(text, release ? t('found', release.version) : '');
       V.text(b, t('download'));
     }
+    restart.render(stale);
+    if (stale) listView.hidden = transfer.view.hidden = settingsView.hidden = true;
+    main.style.minHeight = stale ? '0' : '';
     for (const node of [howtoText, settingsHowto]) V.text(node, howto ? t('howto') : '');
     howtoReload.hidden = !howto;
-    V.text(howtoReload, t('reload'));
-    V.text(reloadButton, t('reload'));
-    V.text(reloadNote, t('reloadNote'));
+    V.text(howtoReload, V.t('restart'));
+    V.text(reloadButton, V.t('restart'));
+    V.text(reloadNote, V.t('reloadNote'));
   };
   dark.addEventListener('change', V.changed);
   V.changed();

@@ -77,6 +77,11 @@
   const langLabel = el('span');
   const langSelect = el('select', { onchange: () => V.save({ lang: langSelect.value }) },
     el('option', { value: 'auto' }), el('option', { value: 'ja', textContent: '日本語' }), el('option', { value: 'en', textContent: 'English' }));
+  // フォルダの版が動いている版と違うときは、これだけを出す
+  const restart = V.restartView(() => {
+    restart.button.disabled = true;
+    chrome.runtime.sendMessage({ type: 'reload' });
+  });
   const editor = el('div', {}, el('div', { className: 'fields' }, inputs[0], units[0], inputs[1], units[1], inputs[2], units[2]),
     addStep, stepMsg, reset, el('label', { className: 'lang' }, langLabel, langSelect));
 
@@ -91,7 +96,7 @@
   const section = el('div', {}, tabBar, lists.video.el, lists.all.el, transfer.noticeText, transferBar);
   const resize = V.iconButton('resize', null, 'resize');
   const bar = el('div', { className: 'bar' }, handle, pencil, minimize, close);
-  const panel = el('div', { className: 'panel theme' }, bar, steps, editor, move, add, toggle, section, transfer.view, resize);
+  const panel = el('div', { className: 'panel theme' }, bar, restart.el, steps, editor, move, add, toggle, section, transfer.view, resize);
   const toast = el('div', { className: 'toast theme', hidden: true, role: 'status' });
   const playerButton = V.iconButton('player', () => V.save({ panelEnabled: !S.panelEnabled }), 'vodin-btn');
   shadow.append(style, panel, mini, toast);
@@ -190,6 +195,20 @@
     V.save({ seconds: next, selectedSeconds: selected });
   }
 
+  // ---- フォルダの版の確認 ----
+  let stale = '', versionAt = 0; // stale: 食い違っているときのフォルダの版
+  async function checkVersion() {
+    if (!S.panelEnabled || document.hidden || Date.now() < versionAt) return;
+    versionAt = Date.now() + 10000;
+    try {
+      const folder = await chrome.runtime.sendMessage({ type: 'version' });
+      const next = folder && folder !== chrome.runtime.getManifest().version ? folder : '';
+      if (next !== stale) { stale = next; update(); }
+    } catch { /* 拡張機能の再読み込み中 */ }
+  }
+  // タブに戻ったときは、待たずに確認する
+  document.addEventListener('visibilitychange', () => { versionAt = 0; });
+
   // ---- 表示の更新 ----
   const disable = (b, off, title) => { b.setAttribute('aria-disabled', String(!!off)); if (title != null) b.title = title; };
 
@@ -233,6 +252,13 @@
     if (pencil.dataset.icon !== String(editing)) {
       pencil.dataset.icon = String(editing);
       pencil.replaceChildren(V.icon(editing ? 'check' : 'pencil'));
+    }
+    restart.render(stale);
+    pencil.hidden = resize.hidden = !!stale;
+    handle.style.paddingLeft = stale ? '60px' : ''; // つまみを中央に保つ
+    if (stale) {
+      transfer.close();
+      for (const node of [steps, editor, move, add, toggle, section, transfer.view]) node.hidden = true;
     }
     V.label(pencil, V.t(editing ? 'done' : 'edit'));
     V.label(handle, V.t('move'));
@@ -440,6 +466,7 @@
     host.hidden = !ctx;
     if (!ctx) { playerButton.remove(); panel.hidden = mini.hidden = true; host.hidden = toast.hidden; return; }
     mountButton();
+    checkVersion();
     update();
   }
   let url = location.href;

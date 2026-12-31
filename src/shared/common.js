@@ -19,7 +19,7 @@ const TEXT = {
     emptyAll: '保存した場面を、どのページからでも開けます', emptyPopup: 'YouTube か Twitch で保存した場面が、ここに並びます',
     noName: '名前なし', editName: '名前を編集', del: 'マーカーを削除', copyLink: '時間付きリンクをコピー', copied: 'コピーしました', copyFail: 'コピーできませんでした', deleted: '削除しました', undo: '元に戻す', more: 'さらに表示',
     saveFail: '保存できませんでした', retry: '再試行', cantOpen: 'この動画は開けません', elapsed: '経過時間 {t}',
-    lang: '言語', minimize: 'パネルを最小化', close: 'パネルを閉じる', restore: 'パネルを開く(ドラッグで移動)', auto: '自動', delGroup: 'この動画のマーカー{t}件をすべて削除', deletedMany: '{t}件削除しました',
+    lang: '言語', restart: '拡張機能を再起動', reloadNote: 'YouTube と Twitch のタブも再読み込みします', minimize: 'パネルを最小化', close: 'パネルを閉じる', restore: 'パネルを開く(ドラッグで移動)', auto: '自動', delGroup: 'この動画のマーカー{t}件をすべて削除', deletedMany: '{t}件削除しました',
   },
   en: {
     back: 'Back {t}', fwd: 'Forward {t}', addMarker: 'Add marker', markerList: 'Markers', thisVideo: 'This video', all: 'All',
@@ -32,7 +32,7 @@ const TEXT = {
     emptyAll: 'Open saved moments from any page', emptyPopup: 'Moments you save on YouTube or Twitch appear here',
     noName: 'Untitled', editName: 'Edit name', del: 'Delete marker', copyLink: 'Copy link at this time', copied: 'Copied', copyFail: 'Couldn’t copy', deleted: 'Deleted', undo: 'Undo', more: 'Show more',
     saveFail: 'Couldn’t save', retry: 'Retry', cantOpen: 'This video can’t be opened', elapsed: 'Elapsed {t}',
-    lang: 'Language', minimize: 'Minimize panel', close: 'Close panel', restore: 'Open panel (drag to move)', auto: 'Auto', delGroup: 'Delete all {t} markers for this video', deletedMany: 'Deleted {t}',
+    lang: 'Language', restart: 'Restart extension', reloadNote: 'YouTube and Twitch tabs reload too', minimize: 'Minimize panel', close: 'Close panel', restore: 'Open panel (drag to move)', auto: 'Auto', delGroup: 'Delete all {t} markers for this video', deletedMany: 'Deleted {t}',
   },
 };
 V.lang = () => V.state.lang !== 'auto' ? V.state.lang
@@ -104,6 +104,24 @@ V.el = (tag, props = {}, ...kids) => {
 V.label = (e, text) => { if (e.title !== text) { e.title = text; e.setAttribute('aria-label', text); } };
 V.text = (e, text) => { if (e.textContent !== text) e.textContent = text; };
 V.iconButton = (icon, onclick, cls = 'icon') => V.el('button', { type: 'button', className: cls, onclick }, V.icon(icon));
+
+// フォルダの版が動いている版と違うときの表示(パネルとポップアップで共通)
+V.restartView = (onclick) => {
+  const text = V.el('p', { className: 'note' });
+  const button = V.el('button', { type: 'button', className: 'restart', onclick });
+  return {
+    el: V.el('div', { hidden: true }, text, button), button,
+    render(folder) {
+      this.el.hidden = !folder;
+      if (!folder) return;
+      const current = chrome.runtime.getManifest().version;
+      V.text(text, V.lang() === 'ja' ? `バージョンが違います。実行中は ${current}、フォルダは ${folder} です`
+        : `Versions differ. Running ${current}, folder has ${folder}`);
+      V.text(button, V.t('restart'));
+      button.title = V.t('reloadNote');
+    },
+  };
+};
 
 // ---- 保存 ----
 V.onSaveError = () => {};
@@ -370,4 +388,5 @@ svg{width:18px;height:18px;flex:none;vertical-align:middle}
 input[type=checkbox]{width:16px;height:16px;min-height:0;margin:0;flex:none;accent-color:var(--accent);cursor:pointer}
 .primary{display:block;width:100%;min-height:36px;background:var(--fg);color:var(--bg)} .primary:hover{background:var(--sub)}
 .primary:disabled{opacity:.4;cursor:default}
+.restart{display:block;width:100%;min-height:36px;color:#c5221f;font-weight:600} .dark .restart{color:#ff8a80}
 `;

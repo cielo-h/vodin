@@ -5,7 +5,7 @@ chrome.alarms.onAlarm.addListener(checkUpdate);
 chrome.runtime.onStartup.addListener(checkUpdate);
 chrome.runtime.onInstalled.addListener(checkUpdate);
 
-// ポップアップから再読み込みした場合は、古いスクリプトが残るタブを読み直す
+// 画面から再読み込みした場合は、古いスクリプトが残るタブを読み直す
 chrome.storage.local.get('vodin.reload').then(async ({ 'vodin.reload': ids }) => {
   if (!ids) return;
   await chrome.storage.local.remove('vodin.reload');
@@ -27,7 +27,18 @@ function urlFor(m) {
   return `https://www.twitch.tv/${encodeURIComponent(m.channel)}/videos?filter=archives`;
 }
 
+// ディスク上のファイルを読み直す。VODIN が動いているタブを控えてから再起動する
+async function reloadExtension() {
+  const tabs = await chrome.tabs.query({});
+  const ids = await Promise.all(tabs.map((tab) => chrome.tabs.sendMessage(tab.id, { type: 'ping' }).then((ok) => ok && tab.id, () => null)));
+  await chrome.storage.local.set({ 'vodin.reload': ids.filter(Boolean) });
+  chrome.runtime.reload();
+}
+
 async function handle(msg, sender) {
+  if (msg.type === 'reload') return reloadExtension();
+  // フォルダにある manifest.json の版。入れ替え途中などで読めなければ、呼び出し元には null が返る
+  if (msg.type === 'version') return (await (await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' })).json()).version;
   if (msg.type === 'open') {
     const url = urlFor(msg.marker);
     const data = { marker: msg.marker, at: Date.now() };
