@@ -1,4 +1,4 @@
-// GitHub Releases からの更新。background / popup / update.html で共有する。
+// GitHub Releases の更新確認。background と popup で共有する。
 globalThis.VODIN_UPDATE = (() => {
   const REPO = 'cielo-h/vodin', ASSET = 'vodin.zip', KEY = 'vodin.update';
   const current = () => chrome.runtime.getManifest().version;
@@ -11,7 +11,7 @@ globalThis.VODIN_UPDATE = (() => {
     await chrome.action.setBadgeBackgroundColor({ color: '#d93025' });
     await chrome.action.setBadgeText({ text: on ? '1' : '' });
   };
-  // 最新リリースを調べる。更新があれば { version, url, digest }、なければ null
+  // 最新リリースを調べる。更新があれば { version, url }、なければ null
   async function check(force) {
     let saved = (await chrome.storage.local.get(KEY))[KEY];
     if (force || !saved || Date.now() - saved.at > 6 * 36e5) {
@@ -20,7 +20,7 @@ globalThis.VODIN_UPDATE = (() => {
       if (res.ok) {
         const json = await res.json();
         const asset = json.assets.find((a) => a.name === ASSET);
-        if (asset) release = { version: json.tag_name.replace(/^v/, ''), url: asset.browser_download_url, digest: asset.digest ?? null };
+        if (asset) release = { version: json.tag_name.replace(/^v/, ''), url: asset.browser_download_url };
       } else if (res.status !== 404) throw new Error('GitHub ' + res.status); // 404 はリリースがまだない
       saved = { at: Date.now(), release };
       await chrome.storage.local.set({ [KEY]: saved });
@@ -29,5 +29,5 @@ globalThis.VODIN_UPDATE = (() => {
     await badge(found);
     return found;
   }
-  return { check, current, newer };
+  return { check, current };
 })();

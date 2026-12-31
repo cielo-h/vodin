@@ -1,17 +1,9 @@
-importScripts('update/updater.js');
+importScripts('shared/updater.js');
 const checkUpdate = () => VODIN_UPDATE.check().catch(() => {}); // オフラインなどは次の回に任せる
 chrome.alarms.get('update').then((a) => a || chrome.alarms.create('update', { periodInMinutes: 360 }));
 chrome.alarms.onAlarm.addListener(checkUpdate);
 chrome.runtime.onStartup.addListener(checkUpdate);
-chrome.runtime.onInstalled.addListener(async () => {
-  // 更新直後は、古いスクリプトが残る対象のタブを再読み込みする
-  if ((await chrome.storage.local.get('vodin.updated'))['vodin.updated']) {
-    await chrome.storage.local.remove('vodin.updated');
-    const tabs = await chrome.tabs.query({ url: ['https://www.youtube.com/*', 'https://www.twitch.tv/*', 'https://clips.twitch.tv/*'] });
-    for (const tab of tabs) chrome.tabs.reload(tab.id);
-  }
-  await checkUpdate();
-});
+chrome.runtime.onInstalled.addListener(checkUpdate);
 
 // 別のページを開いた後の移動先を、タブごとに storage.session で保持する。
 const key = (tabId) => 'vodin.pending.' + tabId;

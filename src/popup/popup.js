@@ -39,20 +39,23 @@ main{background:var(--bg);padding:8px;min-height:120px} .lang{display:flex;justi
   // 更新の確認と実行
   const version = el('span', { className: 'sub' }), result = el('div', { role: 'status' });
   const checkButton = el('button', { type: 'button', onclick: () => checkUpdate(true) });
+  let release = null;
+  // ファイルは書き換えず、zip のダウンロードだけを行う。ポップアップは開いたままにして手順を示す
   const updateButton = el('button', { type: 'button', hidden: true, onclick: () => {
-    chrome.tabs.create({ url: chrome.runtime.getURL('src/update/update.html') });
-    window.close();
+    chrome.tabs.create({ url: release.url, active: false });
+    V.text(result, V.lang() === 'ja' ? 'zip を展開してフォルダの中身を入れ替え、chrome://extensions で再読み込みしてください'
+      : 'Unzip it, replace the files in the VODIN folder, then reload at chrome://extensions');
   } });
   main.append(el('div', { className: 'undo' }, version, el('div', {}, checkButton, ' ', updateButton)), result);
   async function checkUpdate(manual) {
     const t = (ja, en) => (V.lang() === 'ja' ? ja : en);
     V.text(version, t('バージョン ', 'Version ') + VODIN_UPDATE.current());
     V.text(checkButton, t('更新を確認', 'Check for updates'));
-    V.text(updateButton, t('更新', 'Update'));
+    V.text(updateButton, t('ダウンロード', 'Download'));
     checkButton.disabled = true;
     if (manual) V.text(result, t('確認中…', 'Checking…'));
     try {
-      const release = await VODIN_UPDATE.check(manual);
+      release = await VODIN_UPDATE.check(manual);
       updateButton.hidden = !release;
       V.text(result, release ? t(`新しい版 ${release.version} があります`, `Version ${release.version} is available`)
         : manual ? t('最新版です', 'You’re up to date') : '');
