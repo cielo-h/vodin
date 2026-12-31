@@ -17,7 +17,7 @@ const TEXT = {
     noRewind: 'このライブは Stream Rewind を利用できないため、移動できません', added: '{t} に追加しました', moved: '{t}移動しました',
     noTime: '配信の経過時間を取得できません', emptyVideo: 'マーカーを追加すると、この場面にすぐ戻れます',
     emptyAll: '保存した場面を、どのページからでも開けます', emptyPopup: 'YouTube か Twitch で保存した場面が、ここに並びます',
-    noName: '名前なし', editName: '名前を編集', del: 'マーカーを削除', deleted: '削除しました', undo: '元に戻す', more: 'さらに表示',
+    noName: '名前なし', editName: '名前を編集', del: 'マーカーを削除', copyLink: '時間付きリンクをコピー', copied: 'コピーしました', copyFail: 'コピーできませんでした', deleted: '削除しました', undo: '元に戻す', more: 'さらに表示',
     saveFail: '保存できませんでした', retry: '再試行', cantOpen: 'この動画は開けません', elapsed: '経過時間 {t}',
     lang: '言語', minimize: 'パネルを最小化', close: 'パネルを閉じる', restore: 'パネルを開く(ドラッグで移動)', auto: '自動', delGroup: 'この動画のマーカー{t}件をすべて削除', deletedMany: '{t}件削除しました',
   },
@@ -30,7 +30,7 @@ const TEXT = {
     noRewind: 'Stream Rewind isn’t available for this live stream', added: 'Added at {t}', moved: 'Moved {t}',
     noTime: 'Couldn’t read the stream’s elapsed time', emptyVideo: 'Add a marker to jump back to this moment',
     emptyAll: 'Open saved moments from any page', emptyPopup: 'Moments you save on YouTube or Twitch appear here',
-    noName: 'Untitled', editName: 'Edit name', del: 'Delete marker', deleted: 'Deleted', undo: 'Undo', more: 'Show more',
+    noName: 'Untitled', editName: 'Edit name', del: 'Delete marker', copyLink: 'Copy link at this time', copied: 'Copied', copyFail: 'Couldn’t copy', deleted: 'Deleted', undo: 'Undo', more: 'Show more',
     saveFail: 'Couldn’t save', retry: 'Retry', cantOpen: 'This video can’t be opened', elapsed: 'Elapsed {t}',
     lang: 'Language', minimize: 'Minimize panel', close: 'Close panel', restore: 'Open panel (drag to move)', auto: 'Auto', delGroup: 'Delete all {t} markers for this video', deletedMany: 'Deleted {t}',
   },
@@ -50,8 +50,17 @@ V.clock = (sec, ms) => {
   return `${head}:${p(s % 60)}` + (ms && total % 1000 ? '.' + String(total % 1000).padStart(3, '0') : '');
 };
 
+// 共有用の時間付きリンク。時間を指定できないもの(クリップ、Twitch ライブ)は null
+V.shareUrl = (m) => {
+  const id = encodeURIComponent(m.videoId), s = Math.floor(m.time);
+  if (m.site === 'youtube') return `https://www.youtube.com/watch?v=${id}&t=${s}`;
+  if (m.kind !== 'vod') return null;
+  return `https://www.twitch.tv/videos/${id}?t=${Math.floor(s / 3600)}h${Math.floor(s / 60) % 60}m${s % 60}s`;
+};
+
 const PATHS = {
   minimize: 'M6 12h12',
+  link: 'M10 14a4 4 0 006 .5l3-3a4 4 0 00-5.700-5.700l-1.500 1.500M14 10a4 4 0 00-6-.5l-3 3a4 4 0 005.700 5.700l1.500-1.500',
   grip: 'M5 9h14M5 15h14', pencil: 'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3', check: 'M5 12l5 5 9-10',
   left: 'M19 12H5M11 6l-6 6 6 6', right: 'M5 12h14M13 6l6 6-6 6', x: 'M6 6l12 12M18 6L6 18', trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
   play: 'M8 5l11 7-11 7z', down: 'M6 9l6 6 6-6', resize: 'M20 10L10 20M20 16l-4 4',
@@ -220,8 +229,23 @@ V.markerList = ({ onOpen }) => {
       const time = V.clock(r.marker.time);
       remove([id], () => `${V.t('deleted')} ${time}`);
     });
+    r.copy = V.iconButton('link', async () => {
+      try {
+        await navigator.clipboard.writeText(V.shareUrl(r.marker));
+      } catch {
+        const note = V.el('div', { className: 'undo', role: 'status' }, V.t('copyFail'));
+        undos.append(note);
+        setTimeout(() => note.remove(), 5000);
+        return;
+      }
+      // 同じ大きさのアイコンに差し替えて知らせる(行の幅は変えない)
+      clearTimeout(r.copied);
+      r.copy.replaceChildren(V.icon('check'));
+      V.label(r.copy, V.t('copied'));
+      r.copied = setTimeout(() => { r.copied = null; r.copy.replaceChildren(V.icon('link')); V.label(r.copy, V.t('copyLink')); }, 1500);
+    });
     r.input.onblur = () => r.finish(true);
-    r.el = V.el('div', { className: 'row' }, r.open, r.input, r.pen, r.del);
+    r.el = V.el('div', { className: 'row' }, r.open, r.input, r.pen, r.copy, r.del);
     r.el.dataset.id = id;
     r.input.vodinRow = r;
     return r;
@@ -260,6 +284,9 @@ V.markerList = ({ onOpen }) => {
       r.open.setAttribute('aria-disabled', String(!!disabled));
       V.label(r.pen, V.t('editName'));
       V.label(r.del, V.t('del'));
+      // 対象外の行も場所は残し、列を揃える
+      r.copy.style.visibility = V.shareUrl(m) ? '' : 'hidden';
+      V.label(r.copy, V.t(r.copied ? 'copied' : 'copyLink'));
       put(parent, i, r.el);
     };
     shown.forEach((entry, i) => {
