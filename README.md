@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="icons/icon.svg" alt="VODINのアイコン" width="128">
+</p>
+
 # VODIN
 
 YouTube と Twitch の動画を秒数指定で移動し、見返したい場面をマーカーとして保存できる Chrome 拡張機能です。
