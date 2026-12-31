@@ -5,6 +5,13 @@ chrome.alarms.onAlarm.addListener(checkUpdate);
 chrome.runtime.onStartup.addListener(checkUpdate);
 chrome.runtime.onInstalled.addListener(checkUpdate);
 
+// ポップアップから再読み込みした場合は、古いスクリプトが残るタブを読み直す
+chrome.storage.local.get('vodin.reload').then(async ({ 'vodin.reload': ids }) => {
+  if (!ids) return;
+  await chrome.storage.local.remove('vodin.reload');
+  for (const id of ids) chrome.tabs.reload(id).catch(() => {}); // 閉じられたタブは飛ばす
+});
+
 // 別のページを開いた後の移動先を、タブごとに storage.session で保持する。
 const key = (tabId) => 'vodin.pending.' + tabId;
 

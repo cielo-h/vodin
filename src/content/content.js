@@ -361,6 +361,8 @@
     node.addEventListener('lostpointercapture', () => (drag?.moved ? finishDrag() : (drag = null)));
   }
 
+  chrome.runtime.onMessage.addListener((msg, _sender, reply) => { if (msg.type === 'ping') reply(true); });
+
   // ---- キー操作 ----
   VODIN_HOOKS.panelKey = (e, target) => {
     if (target.vodinRow && (e.key === 'Enter' || e.key === 'Escape')) {

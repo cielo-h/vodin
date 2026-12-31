@@ -7,11 +7,13 @@
     ja: { markers: 'マーカー', settings: '設定', back: '戻る',
       version: (v) => `バージョン ${v}`, check: '更新を確認', checking: '確認中…',
       latest: '最新版です', checkFail: '確認できませんでした。時間をおいて試してください', found: (v) => `新しい版 ${v} があります`,
-      download: 'ダウンロード', howto: 'zip を展開してフォルダの中身を入れ替え、chrome://extensions で再読み込みしてください' },
+      download: 'ダウンロード', howto: 'zip を展開してフォルダの中身を入れ替えてから、再読み込みしてください',
+      reload: '拡張機能を再読み込み', reloadNote: 'YouTube と Twitch のタブも再読み込みします' },
     en: { markers: 'Markers', settings: 'Settings', back: 'Back',
       version: (v) => `Version ${v}`, check: 'Check for updates', checking: 'Checking…',
       latest: 'You’re up to date', checkFail: 'Couldn’t check. Try again later', found: (v) => `Version ${v} is available`,
-      download: 'Download', howto: 'Unzip it, replace the files in the VODIN folder, then reload at chrome://extensions' },
+      download: 'Download', howto: 'Unzip it, replace the files in the VODIN folder, then reload',
+      reload: 'Reload extension', reloadNote: 'YouTube and Twitch tabs reload too' },
   };
   const t = (key, ...args) => {
     const value = TEXT[V.lang()][key];
@@ -35,8 +37,9 @@
   const updateText = el('span'), updateButton = button(download);
   const updateRow = el('div', { className: 'line' }, updateText, updateButton);
   const howtoText = el('p', { className: 'note' });
+  const howtoReload = button(reload, 'wide');
   const listView = el('section', {}, el('header', {}, heading, transfer.importButton, transfer.exportButton, gear),
-    updateRow, howtoText, transfer.noticeText, list.el, transfer.file);
+    updateRow, howtoText, howtoReload, transfer.noticeText, list.el, transfer.file);
 
   // ---- 設定 ----
   const settingsTitle = el('h1'), backButton = button(() => { show('list'); gear.focus(); }, 'plain');
@@ -48,9 +51,19 @@
   const settingsUpdateText = el('span'), settingsUpdateButton = button(download);
   const settingsUpdateRow = el('div', { className: 'line' }, settingsUpdateText, settingsUpdateButton);
   const settingsHowto = el('p', { className: 'note' });
+  const reloadButton = button(reload, 'wide'), reloadNote = el('p', { className: 'note' });
   const settingsView = el('section', {}, el('header', {}, settingsTitle, backButton),
     el('label', { className: 'line' }, langLabel, select), el('div', { className: 'line' }, version, checkButton),
-    checkText, settingsUpdateRow, settingsHowto);
+    checkText, settingsUpdateRow, settingsHowto, reloadButton, reloadNote);
+
+  // ディスク上のファイルを読み直す。VODIN が動いているタブを控えてから再起動し、background で読み直す
+  async function reload() {
+    reloadButton.disabled = howtoReload.disabled = true;
+    const tabs = await chrome.tabs.query({});
+    const ids = await Promise.all(tabs.map((tab) => chrome.tabs.sendMessage(tab.id, { type: 'ping' }).then((ok) => ok && tab.id, () => null)));
+    await chrome.storage.local.set({ 'vodin.reload': ids.filter(Boolean) });
+    chrome.runtime.reload();
+  }
 
   // ---- 更新。ファイルは書き換えず、zip のダウンロードだけを行う ----
   function download() {
@@ -76,6 +89,7 @@ main{background:var(--bg);padding:12px;min-height:160px;color-scheme:light} main
 header,.xhead{display:flex;align-items:center;gap:4px;margin-bottom:8px}
 .line{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
 .note{margin:0 0 8px}
+.wide{width:100%;margin-bottom:8px}
 .rows,.rows.scroll{max-height:420px;overflow-y:auto;padding:2px} .rows:empty{display:none}
 .choices{max-height:400px;margin-bottom:12px}
 ` }));
@@ -118,6 +132,10 @@ header,.xhead{display:flex;align-items:center;gap:4px;margin-bottom:8px}
       V.text(b, t('download'));
     }
     for (const node of [howtoText, settingsHowto]) V.text(node, howto ? t('howto') : '');
+    howtoReload.hidden = !howto;
+    V.text(howtoReload, t('reload'));
+    V.text(reloadButton, t('reload'));
+    V.text(reloadNote, t('reloadNote'));
   };
   dark.addEventListener('change', V.changed);
   V.changed();
