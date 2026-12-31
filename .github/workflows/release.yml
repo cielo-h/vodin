@@ -1,0 +1,28 @@
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check version
+        run: test "v$(jq -r .version manifest.json)" = "$GITHUB_REF_NAME"
+      - name: Build zip
+        run: |
+          mkdir -p dist/vodin
+          cp -r manifest.json README.md LICENSE icons src dist/vodin/
+          (cd dist && zip -r ../vodin.zip vodin)
+      - name: Publish zip
+        run: |
+          # Web でリリースを作った場合は zip を添付し、タグだけ push した場合はリリースも作る
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" vodin.zip --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" vodin.zip --generate-notes
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
